@@ -3,6 +3,7 @@ import { PaymentTypeController } from '@modules/payment-type/interface/controlle
 import { CreatePaymentTypeUseCase } from '@modules/payment-type/application/use-cases/create-payment-type.use-case';
 import { ListActivePaymentTypesUseCase } from '@modules/payment-type/application/use-cases/list-active-payment-types.use-case';
 import { AddAcceptanceRuleUseCase } from '@modules/payment-type/application/use-cases/add-acceptance-rule.use-case';
+import { NotFoundException } from '@shared/domain/exceptions';
 import { PAYMENT_TYPE_REPOSITORY } from '@modules/payment-type/domain/repositories/payment-type.repository';
 
 describe('PaymentType Integration', () => {
@@ -162,6 +163,31 @@ describe('PaymentType Integration', () => {
         minValue: 10.0,
         maxValue: 5000.0,
       });
+    });
+
+    it('should propagate NotFoundException when payment type does not exist', async () => {
+      const ruleData = { minValue: 10.0, maxValue: 5000.0 };
+
+      mockAddAcceptanceRuleUseCase.execute.mockRejectedValue(
+        new NotFoundException('Payment type not found'),
+      );
+
+      await expect(
+        controller.addRule('non-existent-id', ruleData as any),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should surface internal errors (relation/DB problems) as errors', async () => {
+      const ruleData = { minValue: 1.0, maxValue: 100.0 };
+
+      // Simulate the DB/relation error that was observed in runtime
+      mockAddAcceptanceRuleUseCase.execute.mockRejectedValue(
+        new Error('column acceptance_rules._id does not exist'),
+      );
+
+      await expect(
+        controller.addRule('550e8400-e29b-41d4-a716-446655440020', ruleData as any),
+      ).rejects.toThrow('acceptance_rules._id');
     });
   });
 
