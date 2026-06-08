@@ -34,10 +34,12 @@ export class TypeOrmPaymentTypeRepository implements PaymentTypeRepository {
   }
 
   async save(paymentType: PaymentTypeEntity): Promise<PaymentTypeEntity> {
-    const existing = await this.ormRepository.findOneBy(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      { _name: paymentType.name } as any,
-    );
+   
+    const existing = await this.ormRepository
+      .createQueryBuilder('pt')
+      .select(['pt.id'])
+      .where('pt.name = :name', { name: paymentType.name })
+      .getOne();
 
     if (existing && existing.id !== paymentType.id) {
       throw new ConflictException('Payment type name already exists', {
@@ -46,7 +48,17 @@ export class TypeOrmPaymentTypeRepository implements PaymentTypeRepository {
       });
     }
 
-    return this.ormRepository.save(paymentType);
+    try {
+      const saved = await this.ormRepository.save(paymentType as unknown as PaymentTypeEntity);
+      return saved as unknown as PaymentTypeEntity;
+    } catch (err: any) {
+      const driverCode = err?.code || err?.driverError?.code;
+      if (driverCode === '23505' || (err?.message && String(err.message).includes('duplicate key value'))) {
+        throw new ConflictException('Payment type name already exists', { name: paymentType.name });
+      }
+
+      throw err;
+    }
   }
 
   async delete(id: string): Promise<void> {
