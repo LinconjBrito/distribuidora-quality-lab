@@ -7,13 +7,14 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { ValidationException } from '@shared/domain/exceptions';
+import { PaymentTypeEntity } from '../entities/payment-type.entity';
 
 @Entity('acceptance_rules')
 export class AcceptanceRule {
   static readonly MIN_ALLOWED_VALUE = 0.01;
   static readonly MAX_ALLOWED_VALUE = 999999999.99;
 
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryGeneratedColumn('uuid', { name: 'id' })
   private _id: string;
 
   @Column('decimal', { precision: 12, scale: 2, name: 'min_value' })
@@ -22,9 +23,9 @@ export class AcceptanceRule {
   @Column('decimal', { precision: 12, scale: 2, name: 'max_value' })
   private _maxValue: number;
 
-  @ManyToOne('PaymentTypeEntity', 'rules')
+  @ManyToOne(() => PaymentTypeEntity, '_rules')
   @JoinColumn({ name: 'payment_type_id' })
-  private _paymentType: unknown;
+  private _paymentType: PaymentTypeEntity;
 
   @CreateDateColumn({ name: 'created_at' })
   private _createdAt: Date;
@@ -41,7 +42,7 @@ export class AcceptanceRule {
     return Number(this._maxValue);
   }
 
-  get paymentType(): unknown {
+  get paymentType(): PaymentTypeEntity {
     return this._paymentType;
   }
 
