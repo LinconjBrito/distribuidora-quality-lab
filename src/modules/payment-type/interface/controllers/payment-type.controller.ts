@@ -5,22 +5,20 @@ import {
   Patch,
   Param,
   Body,
-  Inject,
   HttpCode,
   HttpStatus,
   UsePipes,
   ValidationPipe,
   ParseUUIDPipe,
+  Header,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { CreatePaymentTypeUseCase } from '../../application/use-cases/create-payment-type.use-case';
 import { ListActivePaymentTypesUseCase } from '../../application/use-cases/list-active-payment-types.use-case';
 import { AddAcceptanceRuleUseCase } from '../../application/use-cases/add-acceptance-rule.use-case';
-import {
-  PaymentTypeRepository,
-  PAYMENT_TYPE_REPOSITORY,
-} from '../../domain/repositories/payment-type.repository';
-import { NotFoundException } from '@shared/domain/exceptions';
+import { UpdatePaymentTypeUseCase } from '../../application/use-cases/update-payment-type.use-case';
+import { GetPaymentTypeOperationalSnapshotUseCase } from '../../application/use-cases/get-payment-type-operational-snapshot.use-case';
 import { CreatePaymentTypeDto } from '../dtos/create-payment-type.dto';
 import { UpdatePaymentTypeDto } from '../dtos/update-payment-type.dto';
 import { AddAcceptanceRuleDto } from '../dtos/add-acceptance-rule.dto';
@@ -33,8 +31,8 @@ export class PaymentTypeController {
     private readonly createPaymentTypeUseCase: CreatePaymentTypeUseCase,
     private readonly listActivePaymentTypesUseCase: ListActivePaymentTypesUseCase,
     private readonly addAcceptanceRuleUseCase: AddAcceptanceRuleUseCase,
-    @Inject(PAYMENT_TYPE_REPOSITORY)
-    private readonly paymentTypeRepository: PaymentTypeRepository,
+    private readonly updatePaymentTypeUseCase: UpdatePaymentTypeUseCase,
+    private readonly getPaymentTypeOperationalSnapshotUseCase: GetPaymentTypeOperationalSnapshotUseCase,
   ) {}
 
   @Post()
@@ -76,27 +74,50 @@ export class PaymentTypeController {
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 404, description: 'Payment type not found' })
   async update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdatePaymentTypeDto) {
-    const paymentType = await this.paymentTypeRepository.findById(id);
-
-    if (!paymentType) {
-      throw new NotFoundException('Payment type not found', { paymentTypeId: id });
-    }
-
-    paymentType.update({
+    return this.updatePaymentTypeUseCase.execute({
+      paymentTypeId: id,
       name: dto.name,
       description: dto.description,
       active: dto.active,
     });
+  }
 
-    const saved = await this.paymentTypeRepository.save(paymentType);
+  @Get('health')
+  @ApiOperation({ summary: 'Check payment-type operational health' })
+  @ApiResponse({ status: 200, description: 'Payment-type subsystem is healthy' })
+  @ApiResponse({ status: 503, description: 'No active payment types available' })
+  async health() {
+    const snapshot = await this.getPaymentTypeOperationalSnapshotUseCase.execute();
+
+    if (!snapshot.healthy) {
+      throw new ServiceUnavailableException('No active payment types available');
+    }
 
     return {
-      id: saved.id,
-      name: saved.name,
-      description: saved.description,
-      active: saved.active,
-      createdAt: saved.createdAt,
-      updatedAt: saved.updatedAt,
+      status: 'ok',
+      ...snapshot,
     };
+  }
+
+  @Get('metrics')
+  @Header('Content-Type', 'text/plain; charset=utf-8')
+  @ApiOperation({ summary: 'Expose payment-type operational metrics' })
+  @ApiResponse({ status: 200, description: 'Payment-type metrics exported' })
+  async metrics(): Promise<string> {
+    const snapshot = await this.getPaymentTypeOperationalSnapshotUseCase.execute();
+
+    return [
+      '# HELP payment_types_total Total configured payment types',
+      '# TYPE payment_types_total gauge',
+      `payment_types_total ${snapshot.totalPaymentTypes}`,
+      '',
+      '# HELP payment_types_active_total Active payment types available for orders',
+      '# TYPE payment_types_active_total gauge',
+      `payment_types_active_total ${snapshot.activePaymentTypes}`,
+      '',
+      '# HELP payment_types_inactive_total Inactive payment types blocked from orders',
+      '# TYPE payment_types_inactive_total gauge',
+      `payment_types_inactive_total ${snapshot.inactivePaymentTypes}`,
+    ].join('\n');
   }
 }
