@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BusinessRuleException,
 } from '@shared/domain/exceptions';
+import { PaymentOperationalMetricsService } from '@shared/observability/metrics/payment-operational-metrics.service';
 
 describe('ValidatePaymentForOrderUseCase', () => {
   let useCase: ValidatePaymentForOrderUseCase;
@@ -97,6 +98,72 @@ describe('ValidatePaymentForOrderUseCase', () => {
       await expect(
         useCase.execute({ paymentTypeId, orderValue: 50.0 }),
       ).rejects.toThrow(BusinessRuleException);
+    });
+  });
+
+  describe('metrics integration', () => {
+    let metricsService: PaymentOperationalMetricsService;
+    let useCaseWithMetrics: ValidatePaymentForOrderUseCase;
+
+    beforeEach(() => {
+      metricsService = new PaymentOperationalMetricsService();
+      useCaseWithMetrics = new ValidatePaymentForOrderUseCase(
+        paymentTypeRepository as any,
+        metricsService,
+      );
+    });
+
+    it('records attempt and success when validation passes', async () => {
+      const rule = AcceptanceRule.create(10.0, 1000.0);
+      paymentTypeRepository.findById.mockResolvedValue(createActivePaymentType([rule]));
+
+      await useCaseWithMetrics.execute({ paymentTypeId, orderValue: 500.0 });
+
+      const snap = metricsService.snapshot();
+      expect(snap.validationTotal).toBe(1);
+      expect(snap.validationSuccess).toBe(1);
+      expect(snap.inactiveBlocked).toBe(0);
+      expect(snap.outOfRange).toBe(0);
+    });
+
+    it('records attempt and inactiveBlocked when payment type is inactive', async () => {
+      paymentTypeRepository.findById.mockResolvedValue({
+        id: paymentTypeId,
+        name: 'Debit',
+        active: false,
+        rules: [],
+      });
+
+      await expect(
+        useCaseWithMetrics.execute({ paymentTypeId, orderValue: 100.0 }),
+      ).rejects.toThrow(BusinessRuleException);
+
+      const snap = metricsService.snapshot();
+      expect(snap.validationTotal).toBe(1);
+      expect(snap.inactiveBlocked).toBe(1);
+      expect(snap.validationSuccess).toBe(0);
+    });
+
+    it('records attempt and outOfRange when value is outside acceptance rule', async () => {
+      const rule = AcceptanceRule.create(100.0, 500.0);
+      paymentTypeRepository.findById.mockResolvedValue(createActivePaymentType([rule]));
+
+      await expect(
+        useCaseWithMetrics.execute({ paymentTypeId, orderValue: 50.0 }),
+      ).rejects.toThrow(BusinessRuleException);
+
+      const snap = metricsService.snapshot();
+      expect(snap.validationTotal).toBe(1);
+      expect(snap.outOfRange).toBe(1);
+      expect(snap.validationSuccess).toBe(0);
+    });
+
+    it('works correctly without metrics service — no crash', async () => {
+      paymentTypeRepository.findById.mockResolvedValue(createActivePaymentType([]));
+
+      const result = await useCase.execute({ paymentTypeId, orderValue: 100.0 });
+
+      expect(result.valid).toBe(true);
     });
   });
 });
