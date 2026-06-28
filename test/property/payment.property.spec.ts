@@ -260,4 +260,65 @@ describe('Property Tests — Payment Module', () => {
       );
     });
   });
+
+  describe('Property 16: Validação deve ser aceita para qualquer valor dentro do intervalo', () => {
+    /**
+     * Validates: Requirements 5.4 (positive invariant)
+     *
+     * The complementary property to Property 14: for any order value that IS
+     * within [min, max] of an active payment type, validation MUST succeed.
+     * Testing only the rejection path leaves the acceptance path unverified.
+     */
+    it('when order value is within acceptance range, validation must succeed', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          validMinMaxArb,
+          async ({ min, max }) => {
+            // Generate a value guaranteed to be inside [min, max]
+            const orderValue = min + (max - min) * 0.5;
+            if (orderValue <= 0 || orderValue > 999999999.99) return;
+
+            // Arrange — active payment type with acceptance rule covering orderValue
+            const repository = new InMemoryPaymentTypeRepository();
+            const useCase = new ValidatePaymentForOrderUseCase(repository);
+
+            const pt = PaymentTypeEntity.create({ name: 'Active With Rules' });
+            const rule = AcceptanceRule.create(min, max);
+            pt.addRule(rule);
+            const id = uuidv4();
+            repository.addWithId(pt, id);
+
+            // Act
+            const result = await useCase.execute({ paymentTypeId: id, orderValue });
+
+            // Assert — value within range must be accepted
+            expect(result.valid).toBe(true);
+            expect(result.paymentTypeId).toBe(id);
+          },
+        ),
+        { numRuns: 100 },
+      );
+    });
+
+    it('when payment type has no rules, any positive order value must be accepted', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.double({ min: 0.01, max: 999999.99, noNaN: true }),
+          async (orderValue) => {
+            const repository = new InMemoryPaymentTypeRepository();
+            const useCase = new ValidatePaymentForOrderUseCase(repository);
+
+            const pt = PaymentTypeEntity.create({ name: 'No Rules Type' });
+            const id = uuidv4();
+            repository.addWithId(pt, id);
+
+            const result = await useCase.execute({ paymentTypeId: id, orderValue });
+
+            expect(result.valid).toBe(true);
+          },
+        ),
+        { numRuns: 100 },
+      );
+    });
+  });
 });
