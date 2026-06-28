@@ -1,14 +1,19 @@
 import { Controller, Get, Header } from '@nestjs/common';
+import { PaymentOperationalMetricsService } from './payment-operational-metrics.service';
 
 @Controller('metrics')
 export class MetricsController {
   private readonly startTime = Date.now();
+
+  constructor(private readonly paymentMetrics: PaymentOperationalMetricsService) {}
 
   @Get()
   @Header('Content-Type', 'text/plain; charset=utf-8')
   getMetrics(): string {
     const uptimeSeconds = Math.floor((Date.now() - this.startTime) / 1000);
     const memoryUsage = process.memoryUsage();
+    const paymentCounters = this.paymentMetrics.snapshot();
+    const blockRate = this.paymentMetrics.blockRate();
 
     const lines: string[] = [
       '# HELP process_uptime_seconds The number of seconds the process has been running',
@@ -39,6 +44,26 @@ export class MetricsController {
       '# HELP process_cpu_system_seconds_total Total system CPU time spent in seconds',
       '# TYPE process_cpu_system_seconds_total counter',
       `process_cpu_system_seconds_total ${(process.cpuUsage().system / 1e6).toFixed(3)}`,
+      '',
+      '# HELP payment_validation_total Total number of payment validation attempts',
+      '# TYPE payment_validation_total counter',
+      `payment_validation_total ${paymentCounters.validationTotal}`,
+      '',
+      '# HELP payment_validation_success_total Total number of successful payment validations',
+      '# TYPE payment_validation_success_total counter',
+      `payment_validation_success_total ${paymentCounters.validationSuccess}`,
+      '',
+      '# HELP payment_validation_inactive_blocked_total Validations blocked due to inactive payment type',
+      '# TYPE payment_validation_inactive_blocked_total counter',
+      `payment_validation_inactive_blocked_total ${paymentCounters.inactiveBlocked}`,
+      '',
+      '# HELP payment_validation_out_of_range_total Validations blocked due to value outside acceptance range',
+      '# TYPE payment_validation_out_of_range_total counter',
+      `payment_validation_out_of_range_total ${paymentCounters.outOfRange}`,
+      '',
+      '# HELP payment_validation_block_rate Ratio of blocked validations to total attempts (0–1)',
+      '# TYPE payment_validation_block_rate gauge',
+      `payment_validation_block_rate ${blockRate !== null ? blockRate.toFixed(4) : 0}`,
     ];
 
     return lines.join('\n');

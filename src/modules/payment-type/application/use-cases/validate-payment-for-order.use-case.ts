@@ -1,9 +1,10 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, Optional } from '@nestjs/common';
 import {
   PaymentTypeRepository,
   PAYMENT_TYPE_REPOSITORY,
 } from '../../domain/repositories/payment-type.repository';
 import { NotFoundException, BusinessRuleException } from '@shared/domain/exceptions';
+import { PaymentOperationalMetricsService } from '@shared/observability/metrics/payment-operational-metrics.service';
 
 export interface ValidatePaymentInput {
   paymentTypeId: string;
@@ -21,9 +22,13 @@ export class ValidatePaymentForOrderUseCase {
   constructor(
     @Inject(PAYMENT_TYPE_REPOSITORY)
     private readonly paymentTypeRepository: PaymentTypeRepository,
+    @Optional()
+    private readonly metricsService?: PaymentOperationalMetricsService,
   ) {}
 
   async execute(input: ValidatePaymentInput): Promise<ValidatePaymentOutput> {
+    this.metricsService?.recordValidationAttempt();
+
     const paymentType = await this.paymentTypeRepository.findById(input.paymentTypeId);
 
     if (!paymentType) {
@@ -33,6 +38,7 @@ export class ValidatePaymentForOrderUseCase {
     }
 
     if (!paymentType.active) {
+      this.metricsService?.recordInactiveBlocked();
       throw new BusinessRuleException('Payment type is inactive', {
         paymentTypeId: input.paymentTypeId,
         paymentTypeName: paymentType.name,
@@ -46,6 +52,7 @@ export class ValidatePaymentForOrderUseCase {
       const accepted = rules.some((rule) => rule.isValueAccepted(input.orderValue));
 
       if (!accepted) {
+        this.metricsService?.recordOutOfRange();
         const applicableRule = rules[0];
         throw new BusinessRuleException('Order value outside acceptance range', {
           paymentTypeId: input.paymentTypeId,
@@ -58,6 +65,7 @@ export class ValidatePaymentForOrderUseCase {
       }
     }
 
+    this.metricsService?.recordValidationSuccess();
     return {
       valid: true,
       paymentTypeId: paymentType.id,

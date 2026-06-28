@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PaymentTypeEntity } from './domain/entities/payment-type.entity';
 import { AcceptanceRule } from './domain/value-objects/acceptance-rule.vo';
+import { MetricsModule } from '@shared/observability/metrics/metrics.module';
 import { PAYMENT_TYPE_REPOSITORY } from './domain/repositories/payment-type.repository';
 import { TypeOrmPaymentTypeRepository } from './infrastructure/persistence/typeorm-payment-type.repository';
 import { CreatePaymentTypeUseCase } from './application/use-cases/create-payment-type.use-case';
@@ -11,7 +12,7 @@ import { ValidatePaymentForOrderUseCase } from './application/use-cases/validate
 import { PaymentTypeController } from './interface/controllers/payment-type.controller';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([PaymentTypeEntity, AcceptanceRule])],
+  imports: [TypeOrmModule.forFeature([PaymentTypeEntity, AcceptanceRule]), MetricsModule],
   controllers: [PaymentTypeController],
   providers: [
     {
