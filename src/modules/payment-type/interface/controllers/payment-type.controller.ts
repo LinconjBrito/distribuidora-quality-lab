@@ -86,6 +86,7 @@ export class PaymentTypeController {
       name: dto.name,
       description: dto.description,
       active: dto.active,
+      status: dto.status,
     });
 
     const saved = await this.paymentTypeRepository.save(paymentType);
@@ -95,6 +96,7 @@ export class PaymentTypeController {
       name: saved.name,
       description: saved.description,
       active: saved.active,
+      status: saved.status,
       createdAt: saved.createdAt,
       updatedAt: saved.updatedAt,
     };

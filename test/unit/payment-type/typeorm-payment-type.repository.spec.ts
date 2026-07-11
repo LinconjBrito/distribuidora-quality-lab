@@ -23,12 +23,18 @@ describe('TypeOrmPaymentTypeRepository', () => {
 
   it('saves and returns entity when no name conflict', async () => {
     const paymentType = { id: 'pt-1', name: 'PIX' } as any;
-    ormRepository.save.mockResolvedValue({ ...paymentType, id: 'pt-1' });
+    ormRepository.save.mockResolvedValue({
+      _id: 'pt-1',
+      _name: 'PIX',
+      _rules: [],
+    });
 
     const result = await repo.save(paymentType);
 
     expect(ormRepository.createQueryBuilder).toHaveBeenCalled();
-    expect(ormRepository.save).toHaveBeenCalledWith(paymentType);
+    expect(ormRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: 'pt-1', _name: 'PIX' }),
+    );
     expect(result.id).toBe('pt-1');
   });
 
@@ -45,5 +51,20 @@ describe('TypeOrmPaymentTypeRepository', () => {
     ormRepository.save.mockRejectedValue({ code: '23505' });
 
     await expect(repo.save(paymentType)).rejects.toThrow(ConflictException);
+  });
+
+  it('findAllActive filters by active operational status', async () => {
+    ormRepository.find.mockResolvedValue([]);
+
+    await repo.findAllActive();
+
+    expect(ormRepository.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.arrayContaining([
+          expect.objectContaining({ _status: 'active' }),
+          expect.objectContaining({ _active: true }),
+        ]),
+      }),
+    );
   });
 });

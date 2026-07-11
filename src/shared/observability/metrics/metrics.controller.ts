@@ -64,6 +64,22 @@ export class MetricsController {
       '# HELP payment_validation_block_rate Ratio of blocked validations to total attempts (0–1)',
       '# TYPE payment_validation_block_rate gauge',
       `payment_validation_block_rate ${blockRate !== null ? blockRate.toFixed(4) : 0}`,
+      '',
+      '# HELP payment_create_total Total number of payment type creation attempts',
+      '# TYPE payment_create_total counter',
+      `payment_create_total ${paymentCounters.createTotal ?? 0}`,
+      '',
+      '# HELP payment_create_success_total Total number of successful payment type creations',
+      '# TYPE payment_create_success_total counter',
+      `payment_create_success_total ${paymentCounters.createSuccess ?? 0}`,
+      '',
+      '# HELP payment_add_rule_total Total number of acceptance rule addition attempts',
+      '# TYPE payment_add_rule_total counter',
+      `payment_add_rule_total ${paymentCounters.addRuleTotal ?? 0}`,
+      '',
+      '# HELP payment_add_rule_success_total Total number of successful acceptance rule additions',
+      '# TYPE payment_add_rule_success_total counter',
+      `payment_add_rule_success_total ${paymentCounters.addRuleSuccess ?? 0}`,
     ];
 
     return lines.join('\n');

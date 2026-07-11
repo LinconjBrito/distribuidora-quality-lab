@@ -3,8 +3,10 @@ import { AcceptanceRule } from '@modules/payment-type/domain/value-objects/accep
 import {
   NotFoundException,
   BusinessRuleException,
+  GovernanceBlockedException,
 } from '@shared/domain/exceptions';
 import { PaymentOperationalMetricsService } from '@shared/observability/metrics/payment-operational-metrics.service';
+import { LoggerService } from '@shared/infrastructure/logging/logger.service';
 
 describe('ValidatePaymentForOrderUseCase', () => {
   let useCase: ValidatePaymentForOrderUseCase;
@@ -16,6 +18,9 @@ describe('ValidatePaymentForOrderUseCase', () => {
     save: jest.Mock;
     delete: jest.Mock;
   };
+  let loggerService: {
+    logRequest: jest.Mock;
+  };
 
   beforeEach(() => {
     paymentTypeRepository = {
@@ -26,8 +31,15 @@ describe('ValidatePaymentForOrderUseCase', () => {
       save: jest.fn(),
       delete: jest.fn(),
     };
+    loggerService = {
+      logRequest: jest.fn(),
+    };
 
-    useCase = new ValidatePaymentForOrderUseCase(paymentTypeRepository as any);
+    useCase = new ValidatePaymentForOrderUseCase(
+      paymentTypeRepository as any,
+      undefined,
+      loggerService as unknown as LoggerService,
+    );
   });
 
   const paymentTypeId = '550e8400-e29b-41d4-a716-446655440000';
@@ -76,18 +88,47 @@ describe('ValidatePaymentForOrderUseCase', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('when payment type is inactive, then throws BusinessRuleException', async () => {
+    it('when payment type is inactive, then throws GovernanceBlockedException', async () => {
       const paymentType = {
         id: paymentTypeId,
         name: 'Debit',
         active: false,
+        status: 'inactive',
         rules: [],
       };
       paymentTypeRepository.findById.mockResolvedValue(paymentType);
 
       await expect(
         useCase.execute({ paymentTypeId, orderValue: 100.0 }),
-      ).rejects.toThrow(BusinessRuleException);
+      ).rejects.toThrow(GovernanceBlockedException);
+    });
+
+    it('when operation is disabled, then throws GovernanceBlockedException and emits a structured log', async () => {
+      paymentTypeRepository.findById.mockResolvedValue({
+        id: paymentTypeId,
+        name: 'Debit',
+        active: false,
+        status: 'disabled',
+        rules: [],
+        isGovernanceBlocked: () => true,
+      });
+
+      await expect(
+        useCase.execute({
+          paymentTypeId,
+          orderValue: 100.0,
+        }),
+      ).rejects.toThrow(GovernanceBlockedException);
+
+      expect(loggerService.logRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          level: 'warn',
+          event: 'governance.blocked',
+          paymentTypeId,
+          operationStatus: 'disabled',
+          status_code: 422,
+        }),
+      );
     });
 
     it('when order value is outside all acceptance rules, then throws BusinessRuleException', async () => {
@@ -131,12 +172,13 @@ describe('ValidatePaymentForOrderUseCase', () => {
         id: paymentTypeId,
         name: 'Debit',
         active: false,
+        status: 'inactive',
         rules: [],
       });
 
       await expect(
         useCaseWithMetrics.execute({ paymentTypeId, orderValue: 100.0 }),
-      ).rejects.toThrow(BusinessRuleException);
+      ).rejects.toThrow(GovernanceBlockedException);
 
       const snap = metricsService.snapshot();
       expect(snap.validationTotal).toBe(1);

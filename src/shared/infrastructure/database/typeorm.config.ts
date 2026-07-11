@@ -1,6 +1,6 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
-import { PaymentTypeEntity } from '@modules/payment-type/domain/entities/payment-type.entity';
-import { AcceptanceRule } from '@modules/payment-type/domain/value-objects/acceptance-rule.vo';
+import { PaymentTypeOrmEntity } from '@modules/payment-type/infrastructure/persistence/typeorm-payment-type.orm-entity';
+import { AcceptanceRuleOrmEntity } from '@modules/payment-type/infrastructure/persistence/typeorm-acceptance-rule.orm-entity';
 
 export const dataSourceOptions: DataSourceOptions = {
   type: 'postgres',
@@ -11,8 +11,8 @@ export const dataSourceOptions: DataSourceOptions = {
   entities: [
     __dirname + '/../../**/*.aggregate{.ts,.js}',
     __dirname + '/../../**/*.entity{.ts,.js}',
-    PaymentTypeEntity,
-    AcceptanceRule,
+    PaymentTypeOrmEntity,
+    AcceptanceRuleOrmEntity,
   ],
   logging: process.env.NODE_ENV === 'development' ? ['error', 'migration'] : ['error'],
 };

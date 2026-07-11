@@ -1,14 +1,8 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  UpdateDateColumn,
-  OneToMany,
-} from 'typeorm';
 import { Entity as DomainEntity } from '@shared/domain/entity';
 import { ValidationException } from '@shared/domain/exceptions';
 import { AcceptanceRule } from '../value-objects/acceptance-rule.vo';
+
+export type PaymentTypeOperationalStatus = 'active' | 'inactive' | 'suspended' | 'disabled';
 
 interface CreatePaymentTypeProps {
   name: string;
@@ -19,31 +13,24 @@ interface UpdatePaymentTypeProps {
   name?: string;
   description?: string;
   active?: boolean;
+  status?: PaymentTypeOperationalStatus;
 }
 
-@Entity('payment_types')
 export class PaymentTypeEntity extends DomainEntity {
-  @PrimaryGeneratedColumn('uuid', { name: 'id' })
   private _id: string;
 
-  @Column({ name: 'name', length: 100, unique: true })
   private _name: string;
 
-  @Column({ name: 'description', length: 500, nullable: true })
   private _description: string;
 
-  @Column({ name: 'active', default: true })
   private _active: boolean;
 
-  @OneToMany(() => AcceptanceRule, '_paymentType', {
-    cascade: true,
-  })
+  private _status: PaymentTypeOperationalStatus;
+
   private _rules: AcceptanceRule[];
 
-  @CreateDateColumn({ name: 'created_at' })
   private _createdAt: Date;
 
-  @UpdateDateColumn({ name: 'updated_at' })
   private _updatedAt: Date;
 
   get id(): string {
@@ -59,7 +46,11 @@ export class PaymentTypeEntity extends DomainEntity {
   }
 
   get active(): boolean {
-    return this._active;
+    return this._status ? this._status === 'active' : !!this._active;
+  }
+
+  get status(): PaymentTypeOperationalStatus {
+    return this._status ?? (this._active ? 'active' : 'inactive');
   }
 
   get rules(): AcceptanceRule[] {
@@ -74,6 +65,28 @@ export class PaymentTypeEntity extends DomainEntity {
     return this._updatedAt;
   }
 
+  static rehydrate(props: {
+    id: string;
+    name: string;
+    description?: string;
+    active?: boolean;
+    status?: PaymentTypeOperationalStatus;
+    rules?: AcceptanceRule[];
+    createdAt?: Date;
+    updatedAt?: Date;
+  }): PaymentTypeEntity {
+    const paymentType = new PaymentTypeEntity();
+    paymentType._id = props.id;
+    paymentType._name = props.name;
+    paymentType._description = props.description ?? '';
+    paymentType.applyOperationalStatus(props.status ?? (props.active ? 'active' : 'inactive'));
+    paymentType._rules = props.rules ?? [];
+    paymentType._createdAt = props.createdAt as Date;
+    paymentType._updatedAt = props.updatedAt as Date;
+
+    return paymentType;
+  }
+
   static create(props: CreatePaymentTypeProps): PaymentTypeEntity {
     PaymentTypeEntity.validateName(props.name);
 
@@ -85,6 +98,7 @@ export class PaymentTypeEntity extends DomainEntity {
     paymentType._name = props.name;
     paymentType._description = props.description ?? '';
     paymentType._active = true;
+    paymentType._status = 'active';
     paymentType._rules = [];
 
     return paymentType;
@@ -102,16 +116,32 @@ export class PaymentTypeEntity extends DomainEntity {
     }
 
     if (props.active !== undefined) {
-      this._active = props.active;
+      this.applyOperationalStatus(props.active ? 'active' : 'inactive');
+    }
+
+    if (props.status !== undefined) {
+      this.applyOperationalStatus(props.status);
     }
   }
 
   deactivate(): void {
-    this._active = false;
+    this.applyOperationalStatus('inactive');
   }
 
   activate(): void {
-    this._active = true;
+    this.applyOperationalStatus('active');
+  }
+
+  suspend(): void {
+    this.applyOperationalStatus('suspended');
+  }
+
+  disable(): void {
+    this.applyOperationalStatus('disabled');
+  }
+
+  isGovernanceBlocked(): boolean {
+    return this.status !== 'active';
   }
 
   addRule(rule: AcceptanceRule): void {
@@ -119,6 +149,11 @@ export class PaymentTypeEntity extends DomainEntity {
       this._rules = [];
     }
     this._rules.push(rule);
+  }
+
+  private applyOperationalStatus(status: PaymentTypeOperationalStatus): void {
+    this._status = status;
+    this._active = status === 'active';
   }
 
   private static validateName(name: string): void {

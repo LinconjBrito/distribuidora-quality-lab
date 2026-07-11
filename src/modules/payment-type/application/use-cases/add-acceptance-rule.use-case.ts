@@ -6,6 +6,7 @@ import {
 import { AcceptanceRule } from '../../domain/value-objects/acceptance-rule.vo';
 import { NotFoundException } from '@shared/domain/exceptions';
 import { ValidationException } from '@shared/domain/exceptions';
+import { PaymentOperationalMetricsService } from '@shared/observability/metrics/payment-operational-metrics.service';
 
 export interface AddAcceptanceRuleInput {
   paymentTypeId: string;
@@ -26,9 +27,12 @@ export class AddAcceptanceRuleUseCase {
   constructor(
     @Inject(PAYMENT_TYPE_REPOSITORY)
     private readonly paymentTypeRepository: PaymentTypeRepository,
+    private readonly metricsService?: PaymentOperationalMetricsService,
   ) {}
 
   async execute(input: AddAcceptanceRuleInput): Promise<AddAcceptanceRuleOutput> {
+    this.metricsService?.recordAddRuleAttempt();
+
     const paymentType = await this.paymentTypeRepository.findById(input.paymentTypeId);
 
     if (!paymentType) {
@@ -47,6 +51,7 @@ export class AddAcceptanceRuleUseCase {
     paymentType.addRule(rule);
 
     await this.paymentTypeRepository.save(paymentType);
+    this.metricsService?.recordAddRuleSuccess();
 
     return {
       id: rule.id,

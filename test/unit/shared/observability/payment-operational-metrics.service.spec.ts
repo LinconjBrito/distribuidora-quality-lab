@@ -14,6 +14,10 @@ describe('PaymentOperationalMetricsService', () => {
         validationSuccess: 0,
         inactiveBlocked: 0,
         outOfRange: 0,
+        createTotal: 0,
+        createSuccess: 0,
+        addRuleTotal: 0,
+        addRuleSuccess: 0,
       });
     });
 
@@ -48,6 +52,34 @@ describe('PaymentOperationalMetricsService', () => {
     it('increments outOfRange', () => {
       service.recordOutOfRange();
       expect(service.snapshot().outOfRange).toBe(1);
+    });
+  });
+
+  describe('recordCreateAttempt', () => {
+    it('increments createTotal', () => {
+      service.recordCreateAttempt();
+      expect(service.snapshot().createTotal).toBe(1);
+    });
+  });
+
+  describe('recordCreateSuccess', () => {
+    it('increments createSuccess', () => {
+      service.recordCreateSuccess();
+      expect(service.snapshot().createSuccess).toBe(1);
+    });
+  });
+
+  describe('recordAddRuleAttempt', () => {
+    it('increments addRuleTotal', () => {
+      service.recordAddRuleAttempt();
+      expect(service.snapshot().addRuleTotal).toBe(1);
+    });
+  });
+
+  describe('recordAddRuleSuccess', () => {
+    it('increments addRuleSuccess', () => {
+      service.recordAddRuleSuccess();
+      expect(service.snapshot().addRuleSuccess).toBe(1);
     });
   });
 

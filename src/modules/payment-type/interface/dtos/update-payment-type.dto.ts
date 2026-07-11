@@ -1,5 +1,7 @@
-import { IsString, IsNotEmpty, MaxLength, IsOptional, IsBoolean } from 'class-validator';
+import { IsString, IsNotEmpty, MaxLength, IsOptional, IsBoolean, IsIn } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
+
+const PAYMENT_TYPE_STATUSES = ['active', 'inactive', 'suspended', 'disabled'] as const;
 
 export class UpdatePaymentTypeDto {
   @ApiPropertyOptional({ description: 'Payment type name', maxLength: 100 })
@@ -19,4 +21,12 @@ export class UpdatePaymentTypeDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Operational status of the payment type',
+    enum: PAYMENT_TYPE_STATUSES,
+  })
+  @IsOptional()
+  @IsIn(PAYMENT_TYPE_STATUSES)
+  status?: (typeof PAYMENT_TYPE_STATUSES)[number];
 }

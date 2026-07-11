@@ -3,8 +3,13 @@ import {
   PaymentTypeRepository,
   PAYMENT_TYPE_REPOSITORY,
 } from '../../domain/repositories/payment-type.repository';
-import { NotFoundException, BusinessRuleException } from '@shared/domain/exceptions';
+import {
+  NotFoundException,
+  BusinessRuleException,
+  GovernanceBlockedException,
+} from '@shared/domain/exceptions';
 import { PaymentOperationalMetricsService } from '@shared/observability/metrics/payment-operational-metrics.service';
+import { LoggerService } from '@shared/infrastructure/logging/logger.service';
 
 export interface ValidatePaymentInput {
   paymentTypeId: string;
@@ -24,6 +29,8 @@ export class ValidatePaymentForOrderUseCase {
     private readonly paymentTypeRepository: PaymentTypeRepository,
     @Optional()
     private readonly metricsService?: PaymentOperationalMetricsService,
+    @Optional()
+    private readonly loggerService?: LoggerService,
   ) {}
 
   async execute(input: ValidatePaymentInput): Promise<ValidatePaymentOutput> {
@@ -37,12 +44,31 @@ export class ValidatePaymentForOrderUseCase {
       });
     }
 
-    if (!paymentType.active) {
+    const governanceBlockReason = this.getGovernanceBlockReason(paymentType);
+
+    if (governanceBlockReason) {
       this.metricsService?.recordInactiveBlocked();
-      throw new BusinessRuleException('Payment type is inactive', {
+      this.loggerService?.logRequest({
+        level: 'warn',
+        message: 'Governance block prevented payment validation',
+        event: 'governance.blocked',
+        rule: 'payment_type_and_operation_must_be_active',
         paymentTypeId: input.paymentTypeId,
         paymentTypeName: paymentType.name,
-        reason: 'Payment type is not active and cannot be used for orders',
+        paymentTypeActive: paymentType.active,
+        operationStatus: paymentType.status,
+        orderValue: input.orderValue,
+        status_code: 422,
+        reason: governanceBlockReason,
+      });
+
+      throw new GovernanceBlockedException('Governance block: payment validation is not allowed', {
+        paymentTypeId: input.paymentTypeId,
+        paymentTypeName: paymentType.name,
+        paymentTypeActive: paymentType.active,
+        operationStatus: paymentType.status,
+        rule: 'payment_type_and_operation_must_be_active',
+        reason: governanceBlockReason,
       });
     }
 
@@ -71,5 +97,27 @@ export class ValidatePaymentForOrderUseCase {
       paymentTypeId: paymentType.id,
       paymentTypeName: paymentType.name,
     };
+  }
+
+  private getGovernanceBlockReason(
+    paymentType: {
+      active: boolean;
+      status?: string;
+      isGovernanceBlocked?: () => boolean;
+    },
+  ): string | null {
+    if (paymentType.isGovernanceBlocked?.()) {
+      return `Payment type status is ${paymentType.status ?? 'inactive'} and cannot proceed`;
+    }
+
+    if (paymentType.status && paymentType.status !== 'active') {
+      return `Payment type status is ${paymentType.status} and cannot proceed`;
+    }
+
+    if (!paymentType.active) {
+      return 'Payment type is inactive and cannot proceed';
+    }
+
+    return null;
   }
 }

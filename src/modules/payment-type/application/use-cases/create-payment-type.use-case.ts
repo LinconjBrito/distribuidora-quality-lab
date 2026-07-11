@@ -4,6 +4,7 @@ import {
   PaymentTypeRepository,
   PAYMENT_TYPE_REPOSITORY,
 } from '../../domain/repositories/payment-type.repository';
+import { PaymentOperationalMetricsService } from '@shared/observability/metrics/payment-operational-metrics.service';
 
 export interface CreatePaymentTypeInput {
   name: string;
@@ -23,15 +24,19 @@ export class CreatePaymentTypeUseCase {
   constructor(
     @Inject(PAYMENT_TYPE_REPOSITORY)
     private readonly paymentTypeRepository: PaymentTypeRepository,
+    private readonly metricsService?: PaymentOperationalMetricsService,
   ) {}
 
   async execute(input: CreatePaymentTypeInput): Promise<CreatePaymentTypeOutput> {
+    this.metricsService?.recordCreateAttempt();
+
     const paymentType = PaymentTypeEntity.create({
       name: input.name,
       description: input.description,
     });
 
     const saved = await this.paymentTypeRepository.save(paymentType);
+    this.metricsService?.recordCreateSuccess();
 
     return {
       id: saved.id,

@@ -7,6 +7,7 @@ import { PaymentTypeRepository } from '@modules/payment-type/domain/repositories
 import {
   ValidationException,
   BusinessRuleException,
+  GovernanceBlockedException,
 } from '@shared/domain/exceptions';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -141,7 +142,7 @@ describe('Property Tests — Payment Module', () => {
      * confirmation is rejected with BusinessRuleException.
      */
 
-    it('when payment type is inactive, validation throws BusinessRuleException', async () => {
+    it('when payment type is inactive, validation throws GovernanceBlockedException', async () => {
       await fc.assert(
         fc.asyncProperty(
           fc.double({ min: 0.01, max: 999999.99, noNaN: true }),
@@ -158,7 +159,7 @@ describe('Property Tests — Payment Module', () => {
             // Act & Assert
             await expect(
               useCase.execute({ paymentTypeId: id, orderValue }),
-            ).rejects.toThrow(BusinessRuleException);
+            ).rejects.toThrow(GovernanceBlockedException);
           },
         ),
         { numRuns: 100 },

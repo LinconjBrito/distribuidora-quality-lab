@@ -7,6 +7,10 @@ export class PaymentOperationalMetricsService {
     validationSuccess: 0,
     inactiveBlocked: 0,
     outOfRange: 0,
+    createTotal: 0,
+    createSuccess: 0,
+    addRuleTotal: 0,
+    addRuleSuccess: 0,
   };
 
   recordValidationAttempt() {
@@ -23,6 +27,22 @@ export class PaymentOperationalMetricsService {
 
   recordOutOfRange() {
     this.counters.outOfRange++;
+  }
+
+  recordCreateAttempt() {
+    this.counters.createTotal++;
+  }
+
+  recordCreateSuccess() {
+    this.counters.createSuccess++;
+  }
+
+  recordAddRuleAttempt() {
+    this.counters.addRuleTotal++;
+  }
+
+  recordAddRuleSuccess() {
+    this.counters.addRuleSuccess++;
   }
 
   snapshot() {

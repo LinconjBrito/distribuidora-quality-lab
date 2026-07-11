@@ -1,33 +1,15 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  ManyToOne,
-  JoinColumn,
-} from 'typeorm';
 import { ValidationException } from '@shared/domain/exceptions';
-import { PaymentTypeEntity } from '../entities/payment-type.entity';
 
-@Entity('acceptance_rules')
 export class AcceptanceRule {
   static readonly MIN_ALLOWED_VALUE = 0.01;
   static readonly MAX_ALLOWED_VALUE = 999999999.99;
 
-  @PrimaryGeneratedColumn('uuid', { name: 'id' })
   private _id: string;
 
-  @Column('decimal', { precision: 12, scale: 2, name: 'min_value' })
   private _minValue: number;
 
-  @Column('decimal', { precision: 12, scale: 2, name: 'max_value' })
   private _maxValue: number;
 
-  @ManyToOne(() => PaymentTypeEntity, '_rules')
-  @JoinColumn({ name: 'payment_type_id' })
-  private _paymentType: PaymentTypeEntity;
-
-  @CreateDateColumn({ name: 'created_at' })
   private _createdAt: Date;
 
   get id(): string {
@@ -42,12 +24,23 @@ export class AcceptanceRule {
     return Number(this._maxValue);
   }
 
-  get paymentType(): PaymentTypeEntity {
-    return this._paymentType;
-  }
-
   get createdAt(): Date {
     return this._createdAt;
+  }
+
+  static rehydrate(props: {
+    id: string;
+    minValue: number;
+    maxValue: number;
+    createdAt?: Date;
+  }): AcceptanceRule {
+    const rule = new AcceptanceRule();
+    rule._id = props.id;
+    rule._minValue = props.minValue;
+    rule._maxValue = props.maxValue;
+    rule._createdAt = props.createdAt as Date;
+
+    return rule;
   }
 
   static create(minValue: number, maxValue: number): AcceptanceRule {

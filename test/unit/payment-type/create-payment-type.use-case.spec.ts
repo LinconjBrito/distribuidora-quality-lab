@@ -1,5 +1,6 @@
 import { CreatePaymentTypeUseCase } from '@modules/payment-type/application/use-cases/create-payment-type.use-case';
 import { ValidationException } from '@shared/domain/exceptions';
+import { PaymentOperationalMetricsService } from '@shared/observability/metrics/payment-operational-metrics.service';
 
 describe('CreatePaymentTypeUseCase', () => {
   let useCase: CreatePaymentTypeUseCase;
@@ -76,6 +77,27 @@ describe('CreatePaymentTypeUseCase', () => {
 
       expect(result.name).toBe('PIX');
       expect(result.description).toBe('');
+    });
+
+    it('records create metrics when metrics service is provided', async () => {
+      const metrics = new PaymentOperationalMetricsService();
+      const useCaseWithMetrics = new CreatePaymentTypeUseCase(
+        paymentTypeRepository as any,
+        metrics,
+      );
+
+      paymentTypeRepository.save.mockImplementation((entity) => {
+        Object.defineProperty(entity, '_id', { value: 'pt-uuid', writable: true });
+        Object.defineProperty(entity, '_createdAt', { value: new Date('2024-01-15'), writable: true });
+        return Promise.resolve(entity);
+      });
+
+      await useCaseWithMetrics.execute({ name: 'Debit Card' });
+
+      expect(metrics.snapshot()).toMatchObject({
+        createTotal: 1,
+        createSuccess: 1,
+      });
     });
   });
 });
